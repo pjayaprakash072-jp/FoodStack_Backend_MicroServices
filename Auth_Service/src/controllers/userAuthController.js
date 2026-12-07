@@ -1,32 +1,51 @@
 const User = require('../models/UserAuth')
+const Outbox = require('../models/Outbox');
+const mongoose = require('mongoose')
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto')
+<<<<<<< HEAD
 const { 
     sendWelcomeEmail, 
     sendVerificationEmail} = require('../utils/email');
 const {setCache} = require('../utils/cache')
 const jwt = require("jsonwebtoken")
 const sendWhatsAppMessage = require('../utils/whatsapp')
+=======
+const {sendVerificationEmail} = require('../utils/email');
+const {KAFKA_TOPICS} = require('../utils/kafka/topics')
+const sendEmailJob = require('../services/emailProducer')
+const {setCache} = require('../utils/cache')
+const jwt = require("jsonwebtoken")
+// const sendWhatsAppMessage = require('../utils/whatsapp')
+>>>>>>> e30c8ce6f73e60e8d2d8cf0c4703ca13874f7866
 const {
     createUser,
     getUser
 } = require('../services/userService')
+<<<<<<< HEAD
+=======
+
+const useQueues = false;
+>>>>>>> e30c8ce6f73e60e8d2d8cf0c4703ca13874f7866
 const createUserAuth = async(req,res)=>{
+
+    const session = await mongoose.startSession();
     try{
         const {
             name,
-            email,
+            email:email1,
             password,
             phone
         } = req.body;
-        if(!name || !email|| !password){
+        if(!name || !email1|| !password){
             return res.status(400).json(
                 {
                     message:"Name, email and password are required!"
                 }
             )
         }
-        const existingUser = await User.findOne({email:email.toLowerCase()});
+        const email = email1.trim().toLowerCase();
+        const existingUser = await User.findOne({email});
         if(existingUser){
             return res.status(400).json(
                 {
@@ -39,17 +58,76 @@ const createUserAuth = async(req,res)=>{
         const verificationTokenExpires = new Date(
             Date.now()+ 10*60*1000
         )
-        const user = new User(
-            {
-                name,
-                email:email.toLowerCase(),
-                password:hashedPassword,
-                phone,
-                authProvider:"local",
-                emailVerificationToken:verificationToken,
-                emailVerificationExpires:verificationTokenExpires
+        const verificationURL = `${process.env.FRONTEND_URL_CLIENT}/verify-email/${verificationToken}`
+
+        const regEventId = crypto.randomUUID();
+        const emailEventId = crypto.randomUUID();
+        let savedUser ;
+        await session.withTransaction(
+            async ()=>{
+
+                const [user] = await User.create(       // we used the [name] ie in [] because we can create many documents at a time in mongodb.
+                    [
+                        {
+                            name,
+                            email,
+                            password:hashedPassword,
+                            phone,
+                            authProvider:"local",
+                            emailVerificationToken:verificationToken,
+                            emailVerificationExpires:verificationTokenExpires,
+                            registrationStatus:"PENDING"
+                        }
+                    ],
+                    {session}
+                );
+
+                savedUser = user;
+
+                const registrationEvent = {
+                    eventId: regEventId,
+                    eventType:"USER_REGISTRATION_REQUESTED",
+                    authId:user._id.toString(),
+                    occurredAt: new Date().toISOString(),
+                    data:{
+                        name,
+                        email,
+                        phone,
+                    }
+                }
+                const emailEvent = {
+                    eventId: emailEventId,
+                    eventType:"VERIFY_EMAIL",
+                    occurredAt: new Date().toISOString(),
+                    data:{
+                        name,
+                        email,
+                        verificationURL
+                    }
+                }
+                await Outbox.create(
+                    [
+                        {
+                            eventId: registrationEvent.eventId,
+                            eventType:registrationEvent.eventType,
+                            topic: KAFKA_TOPICS.USER_REG_REQ,
+                            payload:registrationEvent
+                        },
+                        {
+                            eventId: emailEvent.eventId,
+                            eventType:emailEvent.eventType,
+                            topic: KAFKA_TOPICS.EMAIL_REQUESTS,
+                            payload:emailEvent
+                        }
+                    ],
+                    {
+                        session,
+                        ordered:true
+                    }
+                )
             }
         )
+<<<<<<< HEAD
         const response = await createUser({name,email,phone},user._id);
         await user.save();
         const verificationURL = `${process.env.FRONTEND_URL_CLIENT}/verify-email/${verificationToken}`
@@ -76,6 +154,16 @@ const createUserAuth = async(req,res)=>{
             user:response.user
         }
     )
+=======
+        // const response = await createUser({name,email,phone},user._id);
+        res.status(202).json(
+            {
+                message:"user Created Successfull! Please Verify email",
+                registrationStatus:savedUser.registrationStatus,
+                authId:savedUser._id
+            }
+        )
+>>>>>>> e30c8ce6f73e60e8d2d8cf0c4703ca13874f7866
     }catch(err){
         console.log("Error",err);
         res.status(500).json(
@@ -84,6 +172,8 @@ const createUserAuth = async(req,res)=>{
                 error:err.message
             }
         )
+    }finally{
+        await session.endSession();
     }
 }
 
@@ -107,10 +197,23 @@ const loginUser = async(req,res)=>{
             user.emailVerificationExpires = verificationTokenExpires;
             user.save();
             const verificationURL = `${process.env.FRONTEND_URL_CLIENT}/verify-email/${verificationToken}`
-            try{
-                await sendVerificationEmail(email,user.name,verificationURL)
-            }catch(err){
-                console.log("Email sent Failed")
+            if(useQueues){
+                await sendEmailJob(
+                    {
+                        type:"VERIFY_EMAIL",
+                        data:{
+                            name:user.name,
+                            email,
+                            verificationURL
+                        }
+                    }
+                )
+            }else{
+                try{
+                    await sendVerificationEmail(email,user.name,verificationURL)
+                }catch(err){
+                    console.log("Email sent Failed")
+                }
             }
             return res.status(400).json(
                 {

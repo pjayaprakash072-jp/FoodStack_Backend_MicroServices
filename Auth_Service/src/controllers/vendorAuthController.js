@@ -4,6 +4,10 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto')
 const {setCache} = require("../utils/cache")
 const Vendor = require("../models/VendorAuth")
+<<<<<<< HEAD
+=======
+const sendEmailJob = require('../services/emailProducer')
+>>>>>>> e30c8ce6f73e60e8d2d8cf0c4703ca13874f7866
 const {
     sendWelcomeEmail,
     sendForgotPasswordLink
@@ -16,6 +20,9 @@ const {
 const googleClient = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID
 )
+
+const useQueues = false;
+
 const createVendorAuth = async (req, res) => {
     try {
         const{
@@ -45,10 +52,22 @@ const createVendorAuth = async (req, res) => {
         }
         const response = await createVendor(payload, vendor._id);
         await vendor.save();
-        try {
-            await sendWelcomeEmail(email,name);
-        } catch (error) {
-            console.error("Email send failed" , error)
+        if(useQueues){
+            await sendEmailJob(
+                {
+                    type:"WELCOME_EMAIL",
+                    data:{
+                        email,
+                        name
+                    }
+                }
+            )
+        }else{
+            try {
+                await sendWelcomeEmail(email,name);
+            } catch (error) {
+                console.error("Email send failed" , error)
+            }
         }
 
         res.status(201).json(
@@ -141,11 +160,26 @@ const googleLogin = async(req,res)=>{
             }
             await createVendor(payload, vendor._id);
             await vendor.save();
+<<<<<<< HEAD
             try{
                 await sendWelcomeEmail(email,name);
             }catch(err){
                 console.log("Failed to send Welcome email" , err);
             }
+=======
+            await (useQueues
+                ?sendEmailJob(
+                    {
+                        type:"WELCOME_EMAIL",
+                        data:{
+                            email,
+                            name
+                        }
+                    }
+                )
+                : sendWelcomeEmail(email,name)
+            ).catch((error)=> console.error("Email send failed",error))
+>>>>>>> e30c8ce6f73e60e8d2d8cf0c4703ca13874f7866
         }else{
             if(!vendor.googleId){
                 vendor.googleId = googleId;
@@ -305,8 +339,20 @@ const forgotPassword = async(req,res)=>{
         await vendor.save({validateBeforeSave:false})
 
         const resetURL =`${process.env.FRONTEND_URL_VENDOR}/reset-password/${resetToken}`
-
-        await sendForgotPasswordLink(vendor.email,vendor.name,resetURL);
+        if(useQueues){
+            await sendEmailJob(
+                {
+                    type:"FORGOT_PASSWORD",
+                    data:{
+                        email:vendor.email,
+                        name:vendor.name,
+                        resetURL
+                    }
+                }
+            )
+        }else{
+            await sendForgotPasswordLink(vendor.email,vendor.name,resetURL);
+        }
         return res.status(200).json(
             {
                 message:"Password reset link is sent!"
