@@ -9,5 +9,9 @@ router.get('/getall', verifyToken, authorizeRoles("user"),getAllOrdersByUser);
 router.get('/get/:orderId',verifyToken,authorizeRoles("user"),getOneOrder);
 router.get('/vendor',verifyToken,getAllOrderByVendor)
 router.get('/outlet',verifyToken,getOrdersByOutlet)
+<<<<<<< HEAD
 router.put('/update',verifyToken,updateOrder)
+=======
+router.put('/update',verifyToken,authorizeRoles("manager"),updateOrder)
+>>>>>>> 330e5fb970e9ccd36e814d66034e9e03b2467d1d
 module.exports =router

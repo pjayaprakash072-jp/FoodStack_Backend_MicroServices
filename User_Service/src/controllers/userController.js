@@ -4,6 +4,7 @@ const cloudinary = require('../config/cloudinary')
 const {
     updateAuthUser
 } = require('../service/userAuthService')
+<<<<<<< HEAD
 const createUser = async(req,res)=>{
     try{
         const authId = req.query.authId;
@@ -53,6 +54,8 @@ const createUser = async(req,res)=>{
         )
     }
 }
+=======
+>>>>>>> 330e5fb970e9ccd36e814d66034e9e03b2467d1d
 
 const updateUser = async(req,res)=>{
     try {
@@ -128,7 +131,6 @@ const getOneUser = async(req,res)=>{
     }
 }
 module.exports = {
-    createUser,
     updateUser,
     getOneUser
 }

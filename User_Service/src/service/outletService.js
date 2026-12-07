@@ -20,7 +20,11 @@ const getOutletById = async(id)=>{
 }
 const getMenuItemById = async(id) => { 
     try {
+<<<<<<< HEAD
         const response = await menuService.get(
+=======
+        const response = await outlerService.get(
+>>>>>>> 330e5fb970e9ccd36e814d66034e9e03b2467d1d
             `/menu-item/get/${id}`
         )
         return response.data.menuItem;

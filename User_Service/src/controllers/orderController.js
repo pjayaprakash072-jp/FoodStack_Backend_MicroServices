@@ -195,8 +195,9 @@ const getAllOrdersByUser = async(req,res)=>{
 }
 const getAllOrderByVendor = async (req,res)=>{
     try {
-        const vendorId = req.vendorId;
-        const orders = await Order.find({vendor:vendorId});
+        const {vendor:vendorId} = req.query;
+        console.log(vendorId);
+        const orders = await Order.find({vendor:vendorId}).populate("user","name phone");
         if(!orders){
             return res.status(400).json(
                 {
@@ -250,7 +251,7 @@ const getOneOrder = async(req,res)=>{
 
 const getOrdersByOutlet = async (req,res)=>{
     try {
-        const outletId = req.outletId;
+        const outletId = req.query.outletId;
         console.log(outletId)
         const orders = await Order.find({outlet:outletId})
         if(!orders){
@@ -309,6 +310,7 @@ const updateOrder = async(req,res)=>{
             // paymentStatus:order.paymentStatus
         }
         await publishEvent(type,data);
+        await order.save();
         res.status(200).json(
             {
                 message:"Order Updated Successfully!",
